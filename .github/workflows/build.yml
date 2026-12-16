@@ -1,0 +1,57 @@
+name: Build Follow Exchange TH APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Prepare source
+        run: |
+          echo "Files in repository:"; ls -la
+          if [ ! -f settings.gradle ]; then
+            zip=$(ls -t *fixed*.zip 2>/dev/null | head -n 1 || true)
+            [ -n "$zip" ] || zip=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
+            if [ -z "$zip" ]; then
+              echo "::error::No zip file found. Upload FollowExchangeTH_fixed.zip to the top level of the repository."
+              exit 1
+            fi
+            echo "Using $zip"
+            unzip -q -o "$zip" -d /tmp/src
+            found=$(find /tmp/src -name settings.gradle | head -n 1 || true)
+            if [ -z "$found" ]; then
+              echo "::error::settings.gradle is not inside $zip"
+              exit 1
+            fi
+            cp -r "$(dirname "$found")"/. .
+          fi
+          if ! grep -rq "import android.media.projection.MediaProjectionManager;" app/src/main/java/com/followexchange/th/MainActivity.java; then
+            echo "::error::This is the old source. Upload FollowExchangeTH_fixed.zip instead."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+          cache-provider: basic
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FollowExchangeTH-V3-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
